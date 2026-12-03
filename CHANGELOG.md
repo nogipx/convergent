@@ -1,3 +1,18 @@
+## 0.7.0
+
+- `CrdtMapField` supports different CRDT types in one map. Each key retains
+  its type across replicas. `CrdtMapFieldCodec` restores each field using a
+  stable type ID and codec version, including application-defined payloads.
+- `Codec.encodeCanonicalBytes` produces deterministic UTF-8 JSON for
+  content hashing, including nested maps, sets, registers and custom JSON
+  payloads. Version 1 snapshots remain readable in their original order.
+- Existing map, set and register codecs also write unordered entries in a
+  stable order. `CausalContext.pack()` and `DotSet.pack()` do the same.
+  Re-encoding a 0.6.0 snapshot can therefore change its bytes and content
+  hash even when its values are unchanged.
+- Registers merge the causal histories of copies of the same write and
+  include that history when comparing full states.
+
 ## 0.6.0
 
 Correctness fixes from the 0.5.0 audit, plus removal of the legacy

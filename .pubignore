@@ -16,7 +16,7 @@ build/
 **/examples
 packages/
 example/*
-!example/example.dart
+!example/convergent_example.dart
 benchmark/
 benchmark_results/
 lib/diagnostics/

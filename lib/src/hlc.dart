@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+import 'decimal_integer.dart';
+
 /// Hybrid Logical Clock.
 ///
 /// Combines wall-clock time with a logical counter to provide:
@@ -92,7 +94,8 @@ class Hlc implements Comparable<Hlc> {
   String toString() => 'Hlc($millis:$counter@$nodeId)';
 
   /// Pack to a compact string for storage/wire: "millis-counter-nodeId"
-  String pack() => '$millis-$counter-$nodeId';
+  String pack() =>
+      '${decimalInteger(millis)}-${decimalInteger(counter)}-$nodeId';
 
   /// Unpack from compact string.
   static Hlc unpack(String s) {

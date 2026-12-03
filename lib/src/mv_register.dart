@@ -150,25 +150,30 @@ class MvRegister<T> implements Crdt<MvRegister<T>> {
   /// can be computed from the union alone.
   ///
   /// Algorithm:
-  /// 1. U = self.values ∪ other.values
+  /// 1. U = self.values ∪ other.values, merging contexts for the same write.
   /// 2. Drop every v ∈ U for which there exists w ∈ U with
   ///    w.hlc ≠ v.hlc and w.context.contains(v.hlc).
   /// 3. Return the remaining values.
   @override
   MvRegister<T> join(MvRegister<T> other) {
-    final union = {..._values, ...other._values};
-    final survivors = <TaggedValue<T>>{};
-    for (final v in union) {
-      var dominated = false;
-      for (final w in union) {
-        if (w.hlc != v.hlc && w.context.contains(v.hlc)) {
-          dominated = true;
-          break;
-        }
+    final union = {..._values};
+    for (final incoming in other._values) {
+      final existing = union.lookup(incoming);
+      if (existing == null) {
+        union.add(incoming);
+      } else if (!existing.context.dominates(incoming.context)) {
+        union
+          ..remove(existing)
+          ..add(
+            TaggedValue(
+              existing.value,
+              existing.hlc,
+              context: existing.context.merge(incoming.context),
+            ),
+          );
       }
-      if (!dominated) survivors.add(v);
     }
-    return MvRegister._(survivors);
+    return MvRegister._(_canonicalise(union));
   }
 
   @override
@@ -178,11 +183,12 @@ class MvRegister<T> implements Crdt<MvRegister<T>> {
   bool operator ==(Object other) {
     if (other is! MvRegister<T>) return false;
     if (_values.length != other._values.length) return false;
-    return _values.containsAll(other._values);
+    return _values.every((v) => other._values.lookup(v)?.context == v.context);
   }
 
   @override
-  int get hashCode => Object.hashAllUnordered(_values);
+  int get hashCode =>
+      Object.hashAllUnordered(_values.map((v) => Object.hash(v, v.context)));
 
   @override
   String toString() => 'MvRegister($_values)';

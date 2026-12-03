@@ -19,10 +19,12 @@ class PnCounterCodec implements Codec<PnCounter> {
 
   @override
   Object? encode(PnCounter value) {
+    final entries = value.state.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
     return <String, Object?>{
       'v': kCrdtCodecVersion,
       'state': <String, Object?>{
-        for (final entry in value.state.entries)
+        for (final entry in entries)
           entry.key: [entry.value.$1, entry.value.$2],
       },
     };

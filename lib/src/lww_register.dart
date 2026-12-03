@@ -71,29 +71,34 @@ class LwwRegister<T> implements Crdt<LwwRegister<T>> {
   LwwRegister<T> get empty => LwwRegister<T>.empty();
 
   @override
-  LwwRegister<T> join(LwwRegister<T> other) =>
-      _collapse(_inner.join(other._inner));
+  LwwRegister<T> join(LwwRegister<T> other) => _collapse(
+    _inner.join(other._inner),
+    observed: _inner.values.followedBy(other._inner.values),
+  );
 
   /// Collapse an inner [MvRegister] to the single highest-HLC value.
   ///
   /// LWW semantics: the result is the single highest-HLC value, so the
   /// concurrent survivors the underlying [MvRegister] keeps are redundant.
-  /// Retaining them accumulates one [TaggedValue] — each with its own growing
-  /// context — per writer node, which bloats without bound under node churn
-  /// (the cause of multi-MB field-map states). Collapse to the winner and fold
-  /// every survivor's HLC + context into its context so the losers are
-  /// dominated and never resurface on a later join. Still a valid semilattice
-  /// op: the winner is the global HLC-max and the context is the union, so
-  /// join stays commutative, associative and idempotent — and, applied on
-  /// [set] too, `a.join(a) == a` holds for every reachable state.
-  static LwwRegister<T> _collapse<T>(MvRegister<T> joined) {
-    final values = joined.values;
-    if (values.length <= 1) return LwwRegister._(joined);
-    var winner = values.first;
-    var context = const CausalContext.empty();
-    for (final v in values) {
-      if (v.hlc > winner.hlc) winner = v;
-      context = context.merge(v.context).advance(v.hlc);
+  /// A superseded write may have learned about other losers after the
+  /// winning write was issued. Carry those observations forward even
+  /// when the MV join has already removed their write. The winner's own
+  /// HLC is carried by its tag.
+  static LwwRegister<T> _collapse<T>(
+    MvRegister<T> joined, {
+    Iterable<TaggedValue<T>>? observed,
+  }) {
+    final result = LwwRegister._(joined);
+    if (joined.values.isEmpty) return result;
+    final winner = result._winner();
+    var context = winner.context;
+    for (final v in observed ?? joined.values) {
+      if (v == winner) continue;
+      if (!context.dominates(v.context)) context = context.merge(v.context);
+      context = context.advance(v.hlc);
+    }
+    if (joined.values.length == 1 && identical(context, winner.context)) {
+      return result;
     }
     return LwwRegister._(
       MvRegister.single(winner.value, winner.hlc, context: context),

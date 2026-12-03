@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import '../mv_register.dart';
+import 'canonical_json.dart';
 import 'causal_context_codec.dart';
 import 'codec.dart';
 import 'hlc_codec.dart';
@@ -33,14 +34,14 @@ class MvRegisterCodec<T> implements Codec<MvRegister<T>> {
   Object? encode(MvRegister<T> value) {
     return <String, Object?>{
       'v': kCrdtCodecVersion,
-      'values': [
+      'values': canonicalOrder([
         for (final tv in value.values)
           <String, Object?>{
             'value': _payload.encode(tv.value),
             'hlc': _hlc.encode(tv.hlc),
             'ctx': _ctx.encode(tv.context),
           },
-      ],
+      ]),
     };
   }
 

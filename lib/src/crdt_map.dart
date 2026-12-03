@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'crdt.dart';
+import 'crdt_map_field.dart';
 
 /// A map of CRDTs: each value is itself a CRDT, joined per-key on
 /// merge.
@@ -41,7 +42,7 @@ class CrdtMap<K, V extends Crdt<V>> implements Crdt<CrdtMap<K, V>> {
   /// existing and incoming CRDTs — never blindly overwrites.
   CrdtMap<K, V> put(K key, V value) {
     final existing = _entries[key];
-    final merged = existing == null ? value : existing.join(value);
+    final merged = existing == null ? value : _mergeAt(key, existing, value);
     return CrdtMap._(Map.unmodifiable({..._entries, key: merged}));
   }
 
@@ -55,42 +56,37 @@ class CrdtMap<K, V extends Crdt<V>> implements Crdt<CrdtMap<K, V>> {
   CrdtMap<K, V> get empty => CrdtMap<K, V>.empty();
 
   @override
-  CrdtMap<K, V> join(CrdtMap<K, V> other) {
-    final allKeys = {..._entries.keys, ...other._entries.keys};
-    final merged = <K, V>{};
-    for (final k in allKeys) {
-      final a = _entries[k];
-      final b = other._entries[k];
-      if (a == null) {
-        merged[k] = b!;
-      } else if (b == null) {
-        merged[k] = a;
-      } else {
-        merged[k] = a.join(b);
-      }
-    }
-    return CrdtMap._(Map.unmodifiable(merged));
-  }
+  CrdtMap<K, V> join(CrdtMap<K, V> other) => _merge(other);
 
   /// Per-key [Crdt.deltaCompose] — the right thing whenever the
   /// value type's own composition differs from its `join` (so e.g.
   /// nested `OrSet` or `PnCounter` values compose correctly).
   @override
-  CrdtMap<K, V> deltaCompose(CrdtMap<K, V> other) {
-    final allKeys = {..._entries.keys, ...other._entries.keys};
-    final merged = <K, V>{};
-    for (final k in allKeys) {
-      final a = _entries[k];
-      final b = other._entries[k];
-      if (a == null) {
-        merged[k] = b!;
-      } else if (b == null) {
-        merged[k] = a;
-      } else {
-        merged[k] = a.deltaCompose(b);
-      }
+  CrdtMap<K, V> deltaCompose(CrdtMap<K, V> other) =>
+      _merge(other, composeDeltas: true);
+
+  CrdtMap<K, V> _merge(CrdtMap<K, V> other, {bool composeDeltas = false}) {
+    final merged = {..._entries};
+    for (final entry in other._entries.entries) {
+      final existing = merged[entry.key];
+      merged[entry.key] = existing == null
+          ? entry.value
+          : _mergeAt(
+              entry.key,
+              existing,
+              entry.value,
+              composeDeltas: composeDeltas,
+            );
     }
     return CrdtMap._(Map.unmodifiable(merged));
+  }
+
+  V _mergeAt(K key, V left, V right, {bool composeDeltas = false}) {
+    try {
+      return composeDeltas ? left.deltaCompose(right) : left.join(right);
+    } on CrdtFieldTypeMismatch catch (error) {
+      throw error.atKey(key);
+    }
   }
 
   @override

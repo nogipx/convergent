@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import '../or_set.dart';
+import 'canonical_json.dart';
 import 'codec.dart';
 import 'dot_set_codec.dart';
 import 'hlc_codec.dart';
@@ -32,13 +33,13 @@ class OrSetCodec<T> implements Codec<OrSet<T>> {
   Object? encode(OrSet<T> value) {
     return <String, Object?>{
       'v': kCrdtCodecVersion,
-      'dots': [
+      'dots': canonicalOrder([
         for (final d in value.dots)
           <String, Object?>{
             'value': _element.encode(d.value),
             'hlc': _hlc.encode(d.hlc),
           },
-      ],
+      ]),
       'ctx': _ctx.encode(value.context),
     };
   }

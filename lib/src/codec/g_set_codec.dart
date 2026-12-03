@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import '../g_set.dart';
+import 'canonical_json.dart';
 import 'codec.dart';
 
 /// JSON codec for [GSet].
@@ -19,7 +20,7 @@ class GSetCodec<T> implements Codec<GSet<T>> {
   @override
   Object? encode(GSet<T> value) => <String, Object?>{
     'v': kCrdtCodecVersion,
-    'values': value.values.map(_element.encode).toList(),
+    'values': canonicalOrder(value.values.map(_element.encode).toList()),
   };
 
   @override

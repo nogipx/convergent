@@ -4,6 +4,7 @@
 
 import '../crdt_map.dart';
 import '../crdt.dart';
+import 'canonical_json.dart';
 import 'codec.dart';
 
 /// JSON codec for [CrdtMap].
@@ -34,10 +35,10 @@ class CrdtMapCodec<K, V extends Crdt<V>> implements Codec<CrdtMap<K, V>> {
   Object? encode(CrdtMap<K, V> value) {
     return <String, Object?>{
       'v': kCrdtCodecVersion,
-      'entries': [
+      'entries': canonicalOrder([
         for (final k in value.keys)
           [_key.encode(k), _value.encode(value[k] as V)],
-      ],
+      ], keyOf: (pair) => pair.first),
     };
   }
 

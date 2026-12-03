@@ -26,7 +26,7 @@ any subset of their state is a valid delta. Nothing in this package
 is operation-based: there is no notion of "broadcasting an op" and
 no causal-delivery requirement on the transport.
 
-Version: `0.6.0` (pre-stable; minor versions may break API).
+Version: `0.7.0` (pre-stable; minor versions may break API).
 License: MIT.
 
 ---
@@ -409,6 +409,41 @@ overwrites. `join` walks the union of keys and joins entries pairwise.
 Keys are monotonic: a key, once present, is never removed by `join`.
 Combine with `OrSet<K>` to support deletion.
 
+### Maps with different field types
+
+`CrdtMap<String, CrdtMapField>` can hold text, sets, counters and nested maps
+in the same document. Give each CRDT and payload combination a stable type
+identifier and register its codec on each replica.
+
+```dart
+const tags = CrdtFieldType<OrSet<String>>('or-set/string');
+const likes = CrdtFieldType<PnCounter>('counter');
+final fields = CrdtMapFieldCodec()
+  ..register(tags, const OrSetCodec<String>(StringCodec()))
+  ..register(likes, const PnCounterCodec());
+final documents = CrdtMapCodec<String, CrdtMapField>(
+  keyCodec: const StringCodec(),
+  valueCodec: fields,
+);
+
+final clock = Hlc(100, 0, 'phone');
+final note = CrdtMap<String, CrdtMapField>.empty()
+    .put('tags', tags.wrap(OrSet<String>.empty().add('draft', clock)))
+    .put('likes', likes.wrap(PnCounter.empty().increment(clock, 1)));
+final restored = documents.decode(documents.encode(note));
+final labels = tags.read(restored['tags']!).values; // {'draft'}
+```
+
+For `OrSet<Tag>`, register `OrSetCodec<Tag>(TagCodec())` under a distinct type
+identifier. Encoding a field writes `{"type": id, "v": version, "state": …}`.
+Register additional versions of a codec for the same type to read older data.
+The writer uses the highest registered version. An unknown pair raises
+`UnsupportedCrdtFieldFormat` with its identifier and version.
+
+All replicas must agree on the type at each key. `put`, `join` and
+`deltaCompose` throw `CrdtFieldTypeMismatch` with the map path and both
+types when this contract is violated.
+
 ---
 
 ## `Fugue<T>` — Optimised list / text CRDT
@@ -591,6 +626,27 @@ final restored = codec.decode(jsonDecode(wire));
 // restored == s
 ```
 
+For a content hash, use the canonical UTF-8 bytes of the full state:
+
+```dart
+final bytes = codec.encodeCanonicalBytes(s);
+final sameState = codec.decode(jsonDecode(utf8.decode(bytes)));
+```
+
+With the same codec versions, replicas produce identical bytes for the same
+state, including nested fields and causal history. Maps, sets and register
+alternatives have a stable wire order. JSON object members are sorted by
+UTF-16 code units, arrays preserve their order, and equal finite JSON numbers
+have one spelling. Full states with different observed removals can have
+different hashes even when they display the same values.
+
+Custom codecs must encode equal payloads with the same JSON meaning and give
+distinct map keys distinct wire representations. Numeric inputs shared between
+the Dart VM and JavaScript must be representable on both platforms.
+If a custom codec represents an unordered collection as an array, it must
+choose that array's order. Existing version 1 snapshots decode in any entry
+order and can be re-encoded to canonical bytes.
+
 Primitive codecs are provided for the common payload types:
 `StringCodec`, `IntCodec`, `DoubleCodec`, `BoolCodec`, `JsonCodec<T>`
 (identity, for already-JSON-compatible values).
@@ -622,6 +678,7 @@ Codec table:
 | `OrSetCodec<T>(Codec<T>)` | `OrSet<T>` | `{v, dots:[{value, hlc}…], ctx}` |
 | `PnCounterCodec` | `PnCounter` | `{v, state:{nodeId:[pos,neg]…}}` |
 | `CrdtMapCodec<K, V>(Codec<K>, Codec<V>)` | `CrdtMap<K, V>` | `{v, entries:[[k, v]…]}` |
+| `CrdtMapFieldCodec` | `CrdtMapField` | `{type, v, state}` |
 
 ---
 

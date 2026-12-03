@@ -68,11 +68,8 @@ class CausalContext {
   /// (device UUIDs, etc.) — we do not escape.
   String pack() {
     if (_entries.isEmpty) return '';
-    final parts = <String>[];
-    for (final entry in _entries.entries) {
-      parts.add('${entry.key}=${entry.value.pack()}');
-    }
-    return parts.join(';');
+    final nodes = _entries.keys.toList()..sort();
+    return nodes.map((node) => '$node=${_entries[node]!.pack()}').join(';');
   }
 
   /// Unpack from the format produced by [pack]. Tolerates the empty string.
@@ -92,8 +89,9 @@ class CausalContext {
       other is CausalContext && _mapEquals(_entries, other._entries);
 
   @override
-  int get hashCode =>
-      Object.hashAll(_entries.entries.map((e) => Object.hash(e.key, e.value)));
+  int get hashCode => Object.hashAllUnordered(
+    _entries.entries.map((e) => Object.hash(e.key, e.value)),
+  );
 
   @override
   String toString() => 'CausalContext($_entries)';

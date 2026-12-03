@@ -1,6 +1,6 @@
 name: convergent
-description: Convergent Replicated Data Types for Dart — composable building blocks for offline-first apps. Registers, sets, counters, maps that merge deterministically across replicas without a central coordinator.
-version: 0.6.0
+description: Composable CRDTs for offline-first Dart apps, with registers, sets, counters, typed maps, collaborative text, and canonical JSON encoding.
+version: 0.7.0
 repository: https://github.com/nogipx/convergent.git
 
 topics:

@@ -70,7 +70,8 @@ class DotSet {
   /// [Hlc.pack]). Empty set packs to the empty string.
   String pack() {
     if (_dots.isEmpty) return '';
-    return _dots.map((d) => d.pack()).join(';');
+    final ordered = _dots.toList()..sort();
+    return ordered.map((d) => d.pack()).join(';');
   }
 
   /// Unpacks the format produced by [pack]. Tolerates the empty

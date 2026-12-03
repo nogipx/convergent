@@ -2,6 +2,11 @@
 //
 // SPDX-License-Identifier: MIT
 
+import 'dart:convert' show utf8;
+import 'dart:typed_data';
+
+import 'canonical_json.dart';
+
 /// A reversible encoder for a value of type [T] to / from a
 /// JSON-compatible representation.
 ///
@@ -11,11 +16,21 @@
 /// [encode] depends on the implementation; CRDT codecs always return
 /// a `Map<String, Object?>` while primitive codecs return primitives.
 ///
-/// Codecs are pure values: no state, no side effects, safe to share
-/// across isolates.
+/// Encoding and decoding are side-effect free. Configure codecs with the
+/// same wire formats on each replica.
 abstract interface class Codec<T> {
   Object? encode(T value);
   T decode(Object? json);
+}
+
+/// UTF-8 JSON for content-addressed snapshots.
+extension CanonicalCodecEncoding<T> on Codec<T> {
+  /// Encodes the full state with stable object key order and number spelling.
+  /// Built-in CRDT codecs also order their unordered collections. Custom
+  /// codecs must give equal values the same JSON meaning, including the
+  /// order of any arrays they emit.
+  Uint8List encodeCanonicalBytes(T value) =>
+      utf8.encode(canonicalJson(encode(value)));
 }
 
 // ---------------------------------------------------------------------------
@@ -68,7 +83,13 @@ class JsonCodec<T> implements Codec<T> {
   @override
   Object? encode(T value) => value;
   @override
-  T decode(Object? json) => json as T;
+  T decode(Object? json) {
+    // Canonical integer-valued doubles can be read back as ints by jsonDecode.
+    if (json is num && json is! T && json.toDouble() is T) {
+      return json.toDouble() as T;
+    }
+    return json as T;
+  }
 }
 
 // ---------------------------------------------------------------------------
