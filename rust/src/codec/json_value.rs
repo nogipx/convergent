@@ -78,8 +78,12 @@ impl JsonValue {
                     return Key::Integer(i);
                 }
                 let f = n.as_f64().expect("finite JSON number");
-                // Dart VM hashes an integral double like its toInt() result
-                // when the latter compares equal, including the 2^63 boundary.
+                // Dart's x64 hash intrinsic converts overflow to i64::MIN
+                // (CVTTSD2SI), while ARM64 FCVTZS saturates to i64::MAX.
+                // Only +2^63 can round-trip differently: MAX as f64 is +2^63.
+                if cfg!(target_arch = "x86_64") && f == -(i64::MIN as f64) {
+                    return Key::Double(f.to_bits());
+                }
                 let i = f as i64;
                 if f == i as f64 {
                     Key::Integer(i)
