@@ -4,11 +4,11 @@ Convergent provides conflict-free replicated data types (CRDTs) for applications
 
 ## Installation
 
-The Cargo package is `convergent-rs`. In Rust source, import its types with `use convergent::…`. To depend on the 0.1 release from crates.io, add the following to your application's `Cargo.toml`.
+The Cargo package is `convergent-rs` and shares its version with the Dart package. In Rust source, import its types with `use convergent::…`. To install a release from crates.io, add the following to your application's `Cargo.toml`.
 
 ```toml
 [dependencies]
-convergent-rs = "0.1"
+convergent-rs = "0.7.0"
 ```
 
 To install directly from the Git repository, run `cargo add --git https://github.com/nogipx/convergent.git convergent-rs`.
