@@ -107,17 +107,39 @@ impl std::error::Error for MergeError {}
 /// A custom Rust field supplies its merge and, when needed, delta composition.
 pub trait Crdt: Clone {
     fn empty(&self) -> Self;
-    #[must_use = "join returns a new CRDT state"]
-    fn join(&self, other: &Self) -> Self;
-    #[must_use = "compose returns the combined local delta"]
-    fn compose(&self, delta: &Self) -> Self {
+    /// Merges two states. A field type mismatch in a map
+    /// includes the path to the incompatible key in [`MergeError::path`].
+    ///
+    /// ```
+    /// use convergent::{Crdt, CrdtFieldType, CrdtMap, MergeError, MergeFailure, OrSet, PnCounter};
+    ///
+    /// let tags = CrdtFieldType::<OrSet<String>>::new("tags");
+    /// let count = CrdtFieldType::<PnCounter>::new("count");
+    /// let local = CrdtMap::delta_put("labels", tags.wrap(OrSet::default()));
+    /// let incoming = CrdtMap::delta_put("labels", count.wrap(PnCounter::default()));
+    ///
+    /// let result = local.join(&incoming);
+    /// assert!(matches!(
+    ///     result,
+    ///     Err(MergeError { cause: MergeFailure::FieldTypeMismatch(_), .. })
+    /// ));
+    /// ```
+    fn join(&self, other: &Self) -> Result<Self, MergeError>;
+
+    /// Combines local deltas before transmission. Override this method when
+    /// local composition differs from merging peer state.
+    fn compose(&self, delta: &Self) -> Result<Self, MergeError> {
         self.join(delta)
     }
+
+    /// Alias for [`join`](Self::join).
     fn try_join(&self, other: &Self) -> Result<Self, MergeError> {
-        Ok(self.join(other))
+        self.join(other)
     }
-    fn try_compose(&self, other: &Self) -> Result<Self, MergeError> {
-        Ok(self.compose(other))
+
+    /// Alias for [`compose`](Self::compose).
+    fn try_compose(&self, delta: &Self) -> Result<Self, MergeError> {
+        self.compose(delta)
     }
 }
 
@@ -125,50 +147,50 @@ impl<T: PartialEq + Clone> Crdt for MvRegister<T> {
     fn empty(&self) -> Self {
         Self::default()
     }
-    fn join(&self, other: &Self) -> Self {
-        self.join(other)
+    fn join(&self, other: &Self) -> Result<Self, MergeError> {
+        Ok(self.join(other))
     }
 }
 impl<T: PartialEq + Clone + 'static> Crdt for LwwRegister<T> {
     fn empty(&self) -> Self {
         Self::default()
     }
-    fn join(&self, other: &Self) -> Self {
-        self.join(other)
+    fn join(&self, other: &Self) -> Result<Self, MergeError> {
+        Ok(self.join(other))
     }
 }
 impl<T: Eq + Hash + Clone> Crdt for OrSet<T> {
     fn empty(&self) -> Self {
         Self::default()
     }
-    fn join(&self, other: &Self) -> Self {
-        self.join(other)
+    fn join(&self, other: &Self) -> Result<Self, MergeError> {
+        Ok(self.join(other))
     }
 }
 impl<T: Eq + Hash + Clone> Crdt for GSet<T> {
     fn empty(&self) -> Self {
         Self::new()
     }
-    fn join(&self, other: &Self) -> Self {
-        self.iter().chain(other.iter()).cloned().collect()
+    fn join(&self, other: &Self) -> Result<Self, MergeError> {
+        Ok(self.join(other))
     }
 }
 impl<T: Ord + Clone> Crdt for std::collections::BTreeSet<T> {
     fn empty(&self) -> Self {
         Self::new()
     }
-    fn join(&self, other: &Self) -> Self {
-        self.union(other).cloned().collect()
+    fn join(&self, other: &Self) -> Result<Self, MergeError> {
+        Ok(self.union(other).cloned().collect())
     }
 }
 impl Crdt for PnCounter {
     fn empty(&self) -> Self {
         Self::default()
     }
-    fn join(&self, other: &Self) -> Self {
+    fn join(&self, other: &Self) -> Result<Self, MergeError> {
         let mut next = self.clone();
         PnCounter::join(&mut next, other);
-        next
+        Ok(next)
     }
 }
 
@@ -197,25 +219,25 @@ impl<K: Eq + Hash + Clone + fmt::Debug + 'static, V: Crdt> CrdtMap<K, V> {
     pub fn delta_put(key: K, value: V) -> Self {
         Self(IndexMap::from([(key, value)]))
     }
-    pub fn put(&mut self, key: K, value: V) {
-        self.try_put(key, value)
-            .expect("incompatible CRDT map values");
-    }
-    pub fn try_put(&mut self, key: K, value: V) -> Result<(), MergeError> {
+    /// Inserts a value or merges it with the value at the same key.
+    ///
+    /// If the merge fails, the existing value is retained.
+    pub fn put(&mut self, key: K, value: V) -> Result<(), MergeError> {
         use indexmap::map::Entry;
         match self.0.entry(key) {
             Entry::Vacant(slot) => {
                 slot.insert(value);
             }
             Entry::Occupied(mut slot) => {
-                let joined = slot
-                    .get()
-                    .try_join(&value)
-                    .map_err(|err| err.at(slot.key()))?;
+                let joined = slot.get().join(&value).map_err(|err| err.at(slot.key()))?;
                 slot.insert(joined);
             }
         }
         Ok(())
+    }
+    /// Alias for [`put`](Self::put).
+    pub fn try_put(&mut self, key: K, value: V) -> Result<(), MergeError> {
+        self.put(key, value)
     }
     fn merge(
         &self,
@@ -237,18 +259,11 @@ impl<K: Eq + Hash + Clone + fmt::Debug + 'static, V: Crdt> Crdt for CrdtMap<K, V
     fn empty(&self) -> Self {
         Self::default()
     }
-    fn join(&self, other: &Self) -> Self {
-        self.try_join(other).expect("incompatible CRDT map values")
+    fn join(&self, other: &Self) -> Result<Self, MergeError> {
+        self.merge(other, Crdt::join)
     }
-    fn compose(&self, other: &Self) -> Self {
-        self.try_compose(other)
-            .expect("incompatible CRDT map values")
-    }
-    fn try_join(&self, other: &Self) -> Result<Self, MergeError> {
-        self.merge(other, Crdt::try_join)
-    }
-    fn try_compose(&self, other: &Self) -> Result<Self, MergeError> {
-        self.merge(other, Crdt::try_compose)
+    fn compose(&self, other: &Self) -> Result<Self, MergeError> {
+        self.merge(other, Crdt::compose)
     }
 }
 
@@ -256,15 +271,16 @@ impl<K: Eq + Hash + Clone + fmt::Debug + 'static, V: Crdt> Crdt for CrdtMap<K, V
 mod tests {
     use super::*;
     #[test]
-    fn map_of_counter_deltas_is_idempotent() {
+    fn map_of_counter_deltas_is_idempotent() -> Result<(), MergeError> {
         let total = PnCounter::default();
         let first = total.delta("phone", 2, 0);
         let second = first.delta("phone", 3, 0);
         let mut a = CrdtMap::default();
-        a.put("counter", first);
+        a.put("counter", first)?;
         let mut b = CrdtMap::default();
-        b.put("counter", second);
-        let result = a.compose(&b).join(&b);
+        b.put("counter", second)?;
+        let result = a.compose(&b)?.join(&b)?;
         assert_eq!(result.0["counter"].value(), 5);
+        Ok(())
     }
 }

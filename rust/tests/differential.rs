@@ -229,12 +229,12 @@ fn json_payloads_follow_dart_equality_on_replay() {
         let same = doc.decode_shared(&encoded).unwrap();
         assert_eq!(document, same);
         assert_eq!(
-            doc.encode(&document.join(&same)).unwrap(),
+            doc.encode(&document.join(&same).unwrap()).unwrap(),
             row["nestedShared"]
         );
         let fresh = doc.decode(&encoded.to_json()).unwrap();
         assert_eq!(
-            doc.encode(&document.join(&fresh)).unwrap(),
+            doc.encode(&document.join(&fresh).unwrap()).unwrap(),
             row["nestedFresh"]
         );
         let stamp = first.heads()[0].clock.clone();
@@ -262,8 +262,8 @@ fn json_payloads_follow_dart_equality_on_replay() {
         }
         let m = CrdtMap::delta_put(x.clone(), PnCounter::default().delta("a", 3, 0));
         let n = CrdtMap::delta_put(y.clone(), PnCounter::default().delta("a", 0, 2));
-        assert_eq!(map.encode(&m.join(&n)).unwrap(), row["mapAB"]);
-        assert_eq!(map.encode(&n.join(&m)).unwrap(), row["mapBA"]);
+        assert_eq!(map.encode(&m.join(&n).unwrap()).unwrap(), row["mapAB"]);
+        assert_eq!(map.encode(&n.join(&m).unwrap()).unwrap(), row["mapBA"]);
         assert_eq!(
             mv.encode(&first.join(&first)).unwrap(),
             row["mvSame"],
@@ -363,7 +363,7 @@ fn dart_and_rust_exchange_heterogeneous_document_histories() {
             );
         };
         if let Some(index) = row["deliver"].as_u64() {
-            *doc = doc.join(&messages[index as usize]);
+            *doc = doc.join(&messages[index as usize]).unwrap();
         } else {
             let value = row["value"].as_i64().unwrap();
             let stamp = Hlc::new(step + 1, 0, format!("r{author}"));
@@ -397,10 +397,10 @@ fn dart_and_rust_exchange_heterogeneous_document_histories() {
                 CrdtFieldType::new("count").wrap(total),
                 CrdtFieldType::new("history").wrap(GSet::from([value])),
             ] {
-                delta.put(field.type_id().to_owned(), field);
+                delta.put(field.type_id().to_owned(), field).unwrap();
             }
             check_wire(&delta, "delta");
-            *doc = doc.join(&delta);
+            *doc = doc.join(&delta).unwrap();
             messages.push(delta);
         }
         check_wire(doc, "state");

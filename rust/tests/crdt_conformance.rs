@@ -18,14 +18,14 @@ fn seen(clocks: &[&Hlc]) -> CausalContext {
 }
 fn laws<T: Crdt + PartialEq + Debug>(states: &[T]) {
     for a in states {
-        assert_eq!(a.join(&a.empty()), *a);
-        assert_eq!(a.join(a), *a);
+        assert_eq!(a.join(&a.empty()).unwrap(), *a);
+        assert_eq!(a.join(a).unwrap(), *a);
         for b in states {
-            let ab = a.join(b);
-            assert_eq!(ab, b.join(a));
-            assert_eq!(ab.join(b), ab);
+            let ab = a.join(b).unwrap();
+            assert_eq!(ab, b.join(a).unwrap());
+            assert_eq!(ab.join(b).unwrap(), ab);
             for c in states {
-                assert_eq!(ab.join(c), a.join(&b.join(c)));
+                assert_eq!(ab.join(c).unwrap(), a.join(&b.join(c).unwrap()).unwrap());
             }
         }
     }
@@ -244,7 +244,7 @@ fn grow_only_set_map_and_mutator_delta_exchange() {
     let a = CrdtMap::delta_put("x".to_owned(), set.clone());
     let b = CrdtMap::delta_put("y".to_owned(), two.clone());
     let mut ab = a.clone();
-    ab.put("x".into(), two.clone());
+    ab.put("x".into(), two.clone()).unwrap();
     assert_eq!(ab.0["x"], GSet::from([1, 2]));
     let maps = [CrdtMap::default(), a.clone(), b.clone(), ab];
     laws(&maps);
@@ -264,7 +264,7 @@ fn grow_only_set_map_and_mutator_delta_exchange() {
     assert_eq!(bob.pending_delta(), &b);
     alice.apply_remote(&bob.flush_delta()).unwrap();
     assert_eq!(alice.state(), bob.state());
-    assert_eq!(alice.state(), &a.join(&b));
+    assert_eq!(alice.state(), &a.join(&b).unwrap());
     assert!(!alice.has_pending_delta() && !bob.has_pending_delta());
     alice
         .apply_local(&CrdtMap::delta_put("z".to_owned(), two))
@@ -320,8 +320,8 @@ fn observed_remove_convergence_and_stability_barrier() {
     assert_eq!(DotSet::unpack(&stable.pack()).unwrap(), stable);
     assert!(stable.is_superset(&[a.clone()].into()) && stable.is_superset(&stable));
     let single = DotSet::from([a]);
-    assert_eq!(single.join(&stable), stable.join(&single));
-    assert_eq!(single.join(&single), single);
+    assert_eq!(single.join(&stable).unwrap(), stable.join(&single).unwrap());
+    assert_eq!(single.join(&single).unwrap(), single);
 }
 
 #[test]
@@ -336,12 +336,12 @@ fn pn_counter_independent_totals_and_successive_deltas() {
     assert_eq!(state.value(), 3);
     let mut peer = PnCounter::default();
     peer.increment(&b, 4);
-    assert_eq!(Crdt::join(&state, &peer).value(), 7);
+    assert_eq!(Crdt::join(&state, &peer).unwrap().value(), 7);
     laws(&[
         PnCounter::default(),
         state.clone(),
         peer.clone(),
-        Crdt::join(&state, &peer),
+        Crdt::join(&state, &peer).unwrap(),
     ]);
     let mut alice = Mutator::new(state.clone());
     let mut bob = Mutator::new(state);
@@ -354,5 +354,5 @@ fn pn_counter_independent_totals_and_successive_deltas() {
     bob.apply_remote(&delta).unwrap();
     assert_eq!(bob.state().value(), 9);
     assert_eq!(alice.state(), bob.state());
-    round_trip(&PnCounterCodec, &Crdt::join(bob.state(), &peer));
+    round_trip(&PnCounterCodec, &Crdt::join(bob.state(), &peer).unwrap());
 }

@@ -3,8 +3,8 @@ use convergent::codec::{
 };
 use convergent::fugue::{Dot, Fugue, FugueOp, LamportClock};
 use convergent::{
-    CausalContext, Crdt, CrdtFieldType, CrdtMap, GSet, Hlc, LwwRegister, Mutator, MvRegister,
-    OrSet, PnCounter, TaggedValue,
+    CausalContext, Crdt, CrdtFieldType, CrdtMap, GSet, Hlc, LwwRegister, MergeError, Mutator,
+    MvRegister, OrSet, PnCounter, TaggedValue,
 };
 use serde_json::json;
 
@@ -80,17 +80,14 @@ impl Crdt for Custom {
     fn empty(&self) -> Self {
         Self::default()
     }
-    fn join(&self, other: &Self) -> Self {
-        Self(self.0.max(other.0))
+    fn join(&self, other: &Self) -> Result<Self, MergeError> {
+        Ok(Self(self.0.max(other.0)))
     }
-    fn compose(&self, other: &Self) -> Self {
-        Self(self.0 + other.0)
-    }
-    fn try_compose(&self, other: &Self) -> Result<Self, convergent::MergeError> {
+    fn compose(&self, other: &Self) -> Result<Self, MergeError> {
         self.0
             .checked_add(other.0)
             .map(Self)
-            .ok_or_else(|| convergent::MergeError::new("delta overflow"))
+            .ok_or_else(|| MergeError::new("delta overflow"))
     }
 }
 
@@ -142,7 +139,13 @@ fn nested_fields_delegate_custom_composition_and_report_mismatch_paths() {
         CrdtFieldType::new("other").wrap(Custom(2)),
         CrdtFieldType::new("custom").wrap(PnCounter::default()),
     ] {
-        let err = m.apply_local(&outer(wrong)).unwrap_err();
+        let expected = kind.wrap(Custom(3));
+        assert_eq!(expected.join(&wrong), expected.try_join(&wrong));
+        assert!(expected.compose(&wrong).is_err());
+        let incoming = outer(wrong);
+        let err = m.apply_local(&incoming).unwrap_err();
+        assert_eq!(state.join(&incoming), Err(err.clone()));
+        assert_eq!(state.compose(&incoming), Err(err.clone()));
         assert_eq!(err.path.len(), 2);
         assert_eq!(err.path[0].downcast_ref::<i32>(), Some(&4));
         assert_eq!(err.path[1].downcast_ref::<&str>(), Some(&"x"));
@@ -317,6 +320,9 @@ fn invalid_overlapping_delivery_preserves_the_original_replica() {
     incoming
         .insert_after(&Dot::origin(), 'y', Dot::new(2, "A"))
         .unwrap();
+    let error = MergeError::new("overlapping Fugue dots");
+    assert_eq!(Crdt::join(&local, &incoming), Err(error.clone()));
+    assert_eq!(local.compose(&incoming), Err(error));
     assert!(local.merge(&incoming).is_err());
     assert_eq!(local, old);
     let mut stale = LamportClock::new("A", 0);

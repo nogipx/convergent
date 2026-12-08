@@ -25,13 +25,15 @@ impl<C: Crdt> Mutator<C> {
     {
         self.pending != self.state.empty()
     }
+    /// Applies a local edit, then composes its pending delta. If only composition
+    /// fails, the state includes the edit and the previous pending delta is retained.
     pub fn apply_local(&mut self, delta: &C) -> Result<(), MergeError> {
-        self.state = self.state.try_join(delta)?;
-        self.pending = self.pending.try_compose(delta)?;
+        self.state = self.state.join(delta)?;
+        self.pending = self.pending.compose(delta)?;
         Ok(())
     }
     pub fn apply_remote(&mut self, delta: &C) -> Result<(), MergeError> {
-        self.state = self.state.try_join(delta)?;
+        self.state = self.state.join(delta)?;
         Ok(())
     }
     pub fn flush_delta(&mut self) -> C {

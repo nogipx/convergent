@@ -4,11 +4,11 @@ Convergent provides conflict-free replicated data types (CRDTs) for applications
 
 ## Installation
 
-The Cargo package is `convergent-rs` and shares its version with the Dart package. In Rust source, import its types with `use convergent::…`. To install a release from crates.io, add the following to your application's `Cargo.toml`.
+The Cargo package is `convergent-rs`. In Rust source, import its types with `use convergent::…`. To install the crate from crates.io, add the following to your application's `Cargo.toml`.
 
 ```toml
 [dependencies]
-convergent-rs = "0.7.0"
+convergent-rs = "0.7.1"
 ```
 
 To install directly from the Git repository, run `cargo add --git https://github.com/nogipx/convergent.git convergent-rs`.
@@ -18,21 +18,32 @@ To install directly from the Git repository, run `cargo add --git https://github
 Suppose two devices share a set of tags. The laptop removes `"urgent"` while the phone adds it again offline. An observed-remove set removes only the additions the laptop has seen, so the phone's concurrent addition survives.
 
 ```rust
-use convergent::{Hlc, OrSet};
+use convergent::{Crdt, Hlc, MergeError, OrSet};
 
-let original = OrSet::delta_add("urgent", Hlc::new(1, 0, "laptop"));
-let removal = original.delta_remove(&"urgent");
-let addition = OrSet::delta_add("urgent", Hlc::new(2, 0, "phone"));
+fn main() -> Result<(), MergeError> {
+    let original = OrSet::delta_add("urgent", Hlc::new(1, 0, "laptop"));
+    let removal = original.delta_remove(&"urgent");
+    let addition = OrSet::delta_add("urgent", Hlc::new(2, 0, "phone"));
 
-let laptop = original.join(&removal).join(&addition);
-let phone = original.join(&addition).join(&removal);
+    let laptop = original.try_join(&removal)?.try_join(&addition)?;
+    let phone = original.try_join(&addition)?.try_join(&removal)?;
 
-assert!(laptop.contains(&"urgent"));
-assert_eq!(laptop, phone);
-assert_eq!(laptop.join(&addition), laptop);
+    assert!(laptop.contains(&"urgent"));
+    assert_eq!(laptop, phone);
+    assert_eq!(laptop.try_join(&addition)?, laptop);
+    Ok(())
+}
 ```
 
 Give each replica a stable, unique ID. Advance its hybrid logical clock (`Hlc`) for each new add or register write. `Mutator` can accumulate local deltas for transmission while applying incoming deltas to the replica.
+
+If two schema versions assign different CRDT types to the same document key, `CrdtMap::join` returns a `MergeError` with the path to that key.
+
+### Migrating from 0.7.0 to 0.7.1
+
+`Crdt::join`, `Crdt::compose` and `CrdtMap::put` now return `Result`. Callers can write `let merged = document.join(&incoming)?;` and `document.put(key, field)?;`. Existing calls to `try_join`, `try_compose` and `try_put` still work.
+
+For a custom `impl Crdt`, return `Result<Self, MergeError>` from `join`. If local delta composition has its own rules, implement `compose` with the same return type. Move any validation from overrides of `try_join` or `try_compose` into those primary methods. Infallible implementations can wrap the merged state in `Ok`.
 
 ## Collaborative text
 
@@ -40,24 +51,29 @@ Give each replica a stable, unique ID. Advance its hybrid logical clock (`Hlc`) 
 
 ```rust
 use convergent::fugue::{FugueOp, FugueText, LamportClock};
+use convergent::Crdt;
 
-let mut draft = FugueText::default();
-let mut clock = LamportClock::new("laptop", 0);
-let delta = draft.apply_ops(
-    [FugueOp::Insert { at: 0, value: 'R' }, FugueOp::Insert { at: 1, value: 'é' }],
-    &mut clock,
-).unwrap();
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut draft = FugueText::default();
+    let mut clock = LamportClock::new("laptop", 0);
+    let delta = draft.apply_ops(
+        [FugueOp::Insert { at: 0, value: 'R' }, FugueOp::Insert { at: 1, value: 'é' }],
+        &mut clock,
+    )?;
 
-let bytes = delta.encode();
-let (received, consumed) = FugueText::decode(&bytes).unwrap();
-assert_eq!(consumed, bytes.len());
+    let bytes = delta.encode();
+    let (received, consumed) = FugueText::decode(&bytes)?;
+    if consumed != bytes.len() {
+        return Err("trailing bytes after Fugue delta".into());
+    }
 
-let mut peer = FugueText::default();
-peer.join(&received).unwrap();
-assert_eq!(peer.text(), "Ré");
+    let peer = FugueText::default().try_join(&received)?;
+    assert_eq!(peer.text(), "Ré");
+    Ok(())
+}
 ```
 
-Keep each replica's Lamport counter with its text state. When a replica receives a delta, advance its own clock with `clock.observe_all(received.dots())` before authoring further edits.
+For an in-place text merge, use `peer.merge(&received)?`. Keep each replica's Lamport counter with its text state. When a replica receives a delta, advance its own clock with `clock.observe_all(received.dots())` before authoring further edits.
 
 ## Choosing a type
 

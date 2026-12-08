@@ -219,7 +219,7 @@ fn multi_edit_deltas_reconstruct_each_batch_and_compose() {
             model.check(&tree, seed);
             assert_eq!(before.joined(&delta).unwrap(), tree);
             assert_eq!(tree.joined(&delta).unwrap(), tree);
-            accumulated = convergent::Crdt::compose(&accumulated, &delta);
+            accumulated = convergent::Crdt::compose(&accumulated, &delta).unwrap();
             assert_eq!(base.joined(&accumulated).unwrap(), tree);
         }
     }

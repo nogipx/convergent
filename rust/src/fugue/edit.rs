@@ -195,14 +195,8 @@ impl<T: Clone> Crdt for Fugue<T> {
     fn empty(&self) -> Self {
         Self::default()
     }
-    fn join(&self, other: &Self) -> Self {
-        self.joined(other).expect("incompatible Fugue histories")
-    }
-    fn try_join(&self, other: &Self) -> Result<Self, MergeError> {
+    fn join(&self, other: &Self) -> Result<Self, MergeError> {
         self.joined(other).map_err(MergeError::new)
-    }
-    fn try_compose(&self, other: &Self) -> Result<Self, MergeError> {
-        self.try_join(other)
     }
 }
 impl<T: Clone> Pruneable for Fugue<T> {

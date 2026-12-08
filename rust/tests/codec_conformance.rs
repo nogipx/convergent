@@ -97,7 +97,8 @@ fn edit(author: &str) -> Document {
     doc.put(
         "metadata".into(),
         nested().wrap(Document::delta_put("tags".into(), tags().wrap(members))),
-    );
+    )
+    .unwrap();
     doc
 }
 
@@ -108,7 +109,8 @@ fn hash(value: &impl Hash) -> u64 {
 }
 
 #[test]
-fn recursive_documents_exchange_between_independent_registries() {
+fn recursive_documents_exchange_between_independent_registries(
+) -> std::result::Result<(), convergent::MergeError> {
     let writer = registry();
     let reader = registry();
     let write = CrdtMapCodec(StringCodec, writer.as_ref());
@@ -119,19 +121,19 @@ fn recursive_documents_exchange_between_independent_registries() {
         .unwrap();
     assert_eq!(copy, a);
     assert_eq!(hash(&copy), hash(&a));
-    assert_eq!(copy.join(&copy), a);
+    assert_eq!(copy.join(&copy)?, a);
     // Include a map containing another map field using the same registry.
-    c.put("labels".into(), nested().wrap(a.clone()));
-    let merged = copy.join(&b).join(&c);
+    c.put("labels".into(), nested().wrap(a.clone()))?;
+    let merged = copy.join(&b)?.join(&c)?;
     let bytes = write.encode_canonical_bytes(&merged).unwrap();
     let restored = read
         .decode(&serde_json::from_slice(&bytes).unwrap())
         .unwrap();
     assert_eq!(merged, restored);
     for equivalent in [
-        a.join(&b.join(&c)),
-        c.join(&b.join(&a)),
-        restored.join(&b).join(&c),
+        a.join(&b.join(&c)?)?,
+        c.join(&b.join(&a)?)?,
+        restored.join(&b)?.join(&c)?,
     ] {
         assert_eq!(equivalent, merged);
         assert_eq!(read.encode_canonical_bytes(&equivalent).unwrap(), bytes);
@@ -160,6 +162,7 @@ fn recursive_documents_exchange_between_independent_registries() {
         weak.decode(&json!(null)),
         Err(CodecError::Invalid(_))
     ));
+    Ok(())
 }
 
 #[test]
@@ -172,6 +175,8 @@ fn recursive_field_errors_and_removal_survive_exchange() {
         nested().wrap(Document::delta_put("tags".into(), bad.clone())),
     );
     for err in [
+        original.join(&changed).unwrap_err(),
+        original.compose(&changed).unwrap_err(),
         original.try_join(&changed).unwrap_err(),
         original.try_compose(&changed).unwrap_err(),
     ] {
@@ -192,7 +197,8 @@ fn recursive_field_errors_and_removal_survive_exchange() {
     assert!(tags().read(&bad).is_err());
     assert_eq!(original, edit("A"));
     let mut updated = metadata.clone();
-    let error = updated.try_put("tags".into(), bad).unwrap_err();
+    let error = updated.put("tags".into(), bad.clone()).unwrap_err();
+    assert_eq!(updated.try_put("tags".into(), bad), Err(error.clone()));
     assert_eq!(error.path.len(), 1);
     assert_eq!(error.path[0].downcast_ref::<String>().unwrap(), "tags");
     assert_eq!(&updated, metadata);
@@ -203,11 +209,11 @@ fn recursive_field_errors_and_removal_survive_exchange() {
     let decoded = registry().decode(&wire).unwrap();
     assert_eq!(
         tags()
-            .read(&decoded.join(&tags().wrap(stale.clone())))
+            .read(&decoded.join(&tags().wrap(stale.clone())).unwrap())
             .unwrap(),
         &removed
     );
-    assert_eq!(decoded.join(&decoded.empty()), decoded);
+    assert_eq!(decoded.join(&decoded.empty()).unwrap(), decoded);
     let reader = registry();
     for v in [
         Value::Null,
@@ -259,7 +265,9 @@ fn canonical_bytes_for_structured_keys_v1_contexts_and_numbers() {
         [{"name":"А","index":1},{"v":1,"values":[]}]]});
     let decoded = second.decode(&legacy).unwrap();
     let mut expected = CrdtMap::delta_put(Key("А".into(), 1), GSet::new());
-    expected.put(Key("Б".into(), 2), GSet::from(["a".into(), "z".into()]));
+    expected
+        .put(Key("Б".into(), 2), GSet::from(["a".into(), "z".into()]))
+        .unwrap();
     assert_eq!(decoded, expected);
     let golden = r#"{"entries":[[{"index":1,"name":"А"},{"v":1,"values":[]}],[{"index":2,"name":"Б"},{"v":1,"values":["a","z"]}]],"v":1}"#;
     for codec in [first, second] {

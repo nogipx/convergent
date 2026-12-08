@@ -1,6 +1,6 @@
 [package]
 name = "convergent-rs"
-version = "0.7.0"
+version = "0.7.1"
 edition = "2021"
 description = "Composable CRDTs for offline-first applications, with collaborative text and Dart-compatible snapshots"
 readme = "README.md"

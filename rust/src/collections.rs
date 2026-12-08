@@ -29,6 +29,15 @@ impl<T> std::ops::Deref for GSet<T> {
     }
 }
 impl<T: Eq + Hash> GSet<T> {
+    /// Set union, preserving the order in which values were first seen.
+    #[must_use = "join returns a new set"]
+    pub fn join(&self, other: &Self) -> Self
+    where
+        T: Clone,
+    {
+        self.iter().chain(other.iter()).cloned().collect()
+    }
+
     pub fn insert(&mut self, value: T) -> bool {
         self.0.insert(value)
     }

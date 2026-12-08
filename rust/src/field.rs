@@ -79,9 +79,9 @@ impl<T: Crdt + PartialEq + 'static> FieldState for T {
             ))
         })?;
         let merged = if compose {
-            self.try_compose(incoming)?
+            self.compose(incoming)?
         } else {
-            self.try_join(incoming)?
+            self.join(incoming)?
         };
         Ok(Arc::new(merged))
     }
@@ -139,16 +139,10 @@ impl Crdt for CrdtMapField {
             state: self.state.empty(),
         }
     }
-    fn join(&self, other: &Self) -> Self {
-        self.try_join(other).expect("incompatible CRDT fields")
-    }
-    fn compose(&self, other: &Self) -> Self {
-        self.try_compose(other).expect("incompatible CRDT fields")
-    }
-    fn try_join(&self, other: &Self) -> Result<Self, MergeError> {
+    fn join(&self, other: &Self) -> Result<Self, MergeError> {
         self.merge(other, false)
     }
-    fn try_compose(&self, other: &Self) -> Result<Self, MergeError> {
+    fn compose(&self, other: &Self) -> Result<Self, MergeError> {
         self.merge(other, true)
     }
 }

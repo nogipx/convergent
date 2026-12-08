@@ -80,8 +80,10 @@ fn clock_register_collection_and_field_snapshots_match_dart() {
         .decode(&json!({"v":1,"type":"count","state": PnCounterCodec.encode(&counter).unwrap()}))
         .unwrap();
     let mut fields = CrdtMap::<i64, CrdtMapField>::default();
-    fields.put(11, legacy);
-    fields.put(7, CrdtFieldType::new("flags").wrap(live));
+    fields.put(11, legacy).unwrap();
+    fields
+        .put(7, CrdtFieldType::new("flags").wrap(live))
+        .unwrap();
     check(
         &vectors,
         "fields",
