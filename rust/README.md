@@ -1,15 +1,17 @@
-# Convergent for Rust
+# convergent-rs
 
 Convergent provides conflict-free replicated data types (CRDTs) for applications that accept edits offline. Each replica can merge a peer's state or a delta containing a single change. The application chooses how to store and deliver those changes.
 
 ## Installation
 
-To use the Rust port from Git, add this entry to your application's `Cargo.toml`.
+The Cargo package is `convergent-rs`. In Rust source, import its types with `use convergent::…`. To depend on the 0.1 release from crates.io, add the following to your application's `Cargo.toml`.
 
 ```toml
 [dependencies]
-convergent = { git = "https://github.com/nogipx/convergent.git", rev = "955bcd3858f92b5c001dce537cce149ac61c377e" }
+convergent-rs = "0.1"
 ```
+
+To install directly from the Git repository, run `cargo add --git https://github.com/nogipx/convergent.git convergent-rs`.
 
 ## Merging offline edits
 

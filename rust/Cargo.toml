@@ -1,12 +1,14 @@
 [package]
-name = "convergent"
+name = "convergent-rs"
 version = "0.1.0"
 edition = "2021"
 description = "Composable CRDTs for offline-first applications, with collaborative text and Dart-compatible snapshots"
 readme = "README.md"
-publish = false
 repository = "https://github.com/nogipx/convergent"
 license = "MIT AND BSD-3-Clause"
+
+[lib]
+name = "convergent"
 
 [dependencies]
 indexmap = { version = "2", features = ["serde"] }
