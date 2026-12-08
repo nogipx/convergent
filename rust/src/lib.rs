@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Karim "nogipx" Mamatkazin <nogipx@gmail.com>
 // SPDX-License-Identifier: MIT
 
+#![doc = include_str!("../README.md")]
+
 mod clock;
 pub mod codec;
 mod collections;

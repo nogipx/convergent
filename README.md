@@ -2,8 +2,7 @@
 
 Convergent Replicated Data Types for Dart.
 
-The [Rust crate](rust/) implements the same CRDTs and snapshot formats.
-The [compatibility tests](rust/VERIFICATION.md) run both implementations on the same histories.
+The Rust crate implements the same CRDTs and snapshot formats. Its README includes installation instructions and examples for merging offline edits. [Rust README](https://github.com/nogipx/convergent/blob/main/rust/README.md) · [Compatibility tests](https://github.com/nogipx/convergent/blob/main/rust/VERIFICATION.md)
 
 Self-contained, dependency-free primitives — registers, sets, counters,
 maps, and a list / text CRDT (**`Fugue`**) — together with
