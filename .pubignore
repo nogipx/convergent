@@ -1,4 +1,6 @@
 test/
+rust/
+.github/
 .cursor/
 .cursorignore
 .fvmrc

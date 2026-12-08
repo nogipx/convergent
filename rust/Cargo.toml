@@ -1,0 +1,12 @@
+[package]
+name = "convergent"
+version = "0.1.0"
+edition = "2021"
+publish = false
+repository = "https://github.com/nogipx/convergent"
+license = "MIT AND BSD-3-Clause"
+
+[dependencies]
+indexmap = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

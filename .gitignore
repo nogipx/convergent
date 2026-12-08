@@ -14,3 +14,5 @@ coverage/
 .idea/
 .docs/
 *.json
+!rust/tests/dart_0_7.json
+/rust/target/

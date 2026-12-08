@@ -2,6 +2,9 @@
 
 Convergent Replicated Data Types for Dart.
 
+The [Rust crate](rust/) implements the same CRDTs and snapshot formats.
+The [compatibility tests](rust/VERIFICATION.md) run both implementations on the same histories.
+
 Self-contained, dependency-free primitives — registers, sets, counters,
 maps, and a list / text CRDT (**`Fugue`**) — together with
 the supporting clock and causal-context machinery. Every type implements a shared
